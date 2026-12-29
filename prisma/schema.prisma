@@ -1,0 +1,347 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  USER
+  CREATOR
+  CONTENT_MODERATOR
+  SECURITY_REVIEWER
+  ADMIN
+}
+
+enum UserStatus {
+  ACTIVE
+  SUSPENDED
+  DELETED
+}
+
+enum ListingType {
+  EXTERNAL
+  NATIVE
+}
+
+enum PublicationStatus {
+  DRAFT
+  PENDING_MODERATION
+  CHANGES_REQUESTED
+  PUBLISHED
+  REJECTED
+  UNPUBLISHED
+  REMOVED
+}
+
+enum SecurityStatus {
+  NOT_SCANNED
+  QUEUED
+  SCANNING
+  SCAN_INCOMPLETE
+  SCAN_FAILED
+  FLAGGED_NEEDS_REVIEW
+  HUMAN_REVIEW_IN_PROGRESS
+  REVIEWED_FALSE_POSITIVE
+  REVIEWED_RISK_ACCEPTED
+  SECURITY_APPROVED
+  SECURITY_REJECTED
+  SUSPENDED
+  RESCAN_REQUIRED
+}
+
+enum FindingSeverity {
+  CRITICAL
+  HIGH
+  MEDIUM
+  LOW
+  INFO
+}
+
+enum FindingDecision {
+  UNRESOLVED
+  CONFIRMED_RISK
+  FALSE_POSITIVE
+  ACCEPTED_RISK
+}
+
+enum ScanCompleteness {
+  COMPLETE
+  INCOMPLETE
+  FAILED
+}
+
+enum ReportStatus {
+  OPEN
+  UNDER_REVIEW
+  RESOLVED
+  DISMISSED
+}
+
+model User {
+  id            String     @id @default(cuid())
+  email         String     @unique
+  emailVerified DateTime?
+  displayName   String
+  passwordHash  String?
+  role          UserRole   @default(USER)
+  status        UserStatus @default(ACTIVE)
+  createdAt     DateTime   @default(now())
+  updatedAt     DateTime   @updatedAt
+
+  accounts             Account[]
+  sessions             Session[]
+  skills               Skill[]
+  skillVersions        SkillVersion[]
+  findingReviews       FindingReview[]    @relation("PrimaryReviewer")
+  secondFindingReviews FindingReview[]    @relation("SecondReviewer")
+  moderationReviews    ModerationReview[]
+  reports              SkillReport[]
+  auditLogs            AuditLog[]
+}
+
+// Auth.js compatible Account & Session models for Phase 2
+model Account {
+  id                String  @id @default(cuid())
+  userId            String
+  type              String
+  provider          String
+  providerAccountId String
+  refresh_token     String?
+  access_token      String?
+  expires_at        Int?
+  token_type        String?
+  scope             String?
+  id_token          String?
+  session_state     String?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, providerAccountId])
+}
+
+model Session {
+  id           String   @id @default(cuid())
+  sessionToken String   @unique
+  userId       String
+  expires      DateTime
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model VerificationToken {
+  identifier String
+  token      String   @unique
+  expires    DateTime
+
+  @@unique([identifier, token])
+}
+
+model Category {
+  id          String   @id @default(cuid())
+  slug        String   @unique
+  name        String
+  description String
+  icon        String?
+  sortOrder   Int      @default(0)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  skills Skill[]
+}
+
+model Skill {
+  id                      String            @id @default(cuid())
+  slug                    String            @unique
+  name                    String
+  summary                 String
+  description             String
+  categoryId              String
+  tagsJson                String            @default("[]")
+  listingType             ListingType
+  creatorUserId           String
+  maintainerName          String
+  maintainerUrl           String?
+  canonicalSourceUrl      String?
+  sourcePlatform          String?
+  repositoryIdentifier    String?
+  licenceIdentifier       String?
+  licenceUrl              String?
+  licenceStatus           String            @default("UNKNOWN")
+  supportedAgentsJson     String            @default("[]")
+  declaredPermissionsJson String            @default("[]")
+  dependenciesJson        String            @default("[]")
+  publicationStatus       PublicationStatus @default(DRAFT)
+  securityStatus          SecurityStatus    @default(NOT_SCANNED)
+  featured                Boolean           @default(false)
+  outboundClicks          Int               @default(0)
+  lastLinkCheckAt         DateTime?
+  linkStatus              String            @default("UNCHECKED")
+  isLocalFixture          Boolean           @default(false)
+  createdAt               DateTime          @default(now())
+  updatedAt               DateTime          @updatedAt
+  publishedAt             DateTime?
+
+  category          Category           @relation(fields: [categoryId], references: [id])
+  creator           User               @relation(fields: [creatorUserId], references: [id])
+  versions          SkillVersion[]
+  reports           SkillReport[]
+
+  @@index([publicationStatus, securityStatus])
+  @@index([categoryId])
+  @@index([listingType])
+  @@index([featured])
+}
+
+model SkillVersion {
+  id                    String   @id @default(cuid())
+  skillId               String
+  versionLabel          String
+  sourceCommitOrRelease String?
+  contentHash           String
+  snapshotStorageKey    String?
+  manifestPath          String?
+  createdByUserId       String
+  createdAt             DateTime @default(now())
+  immutable             Boolean  @default(true)
+
+  skill             Skill              @relation(fields: [skillId], references: [id], onDelete: Cascade)
+  createdBy         User               @relation(fields: [createdByUserId], references: [id])
+  securityScans     SecurityScan[]
+  moderationReviews ModerationReview[]
+
+  @@unique([skillId, versionLabel])
+  @@index([contentHash])
+}
+
+model SecurityScan {
+  id                   String           @id @default(cuid())
+  skillVersionId       String
+  scannerName          String           @default("NVIDIA SkillSpector")
+  scannerVersion       String?
+  scanConfiguration    String?
+  startedAt            DateTime         @default(now())
+  completedAt          DateTime?
+  exitCode             Int?
+  scanCompleteness     ScanCompleteness @default(INCOMPLETE)
+  recommendation       String?
+  riskScore            Int?
+  rawReportStorageKey  String?
+  reportHash           String?
+  errorSummary         String?
+
+  skillVersion SkillVersion      @relation(fields: [skillVersionId], references: [id], onDelete: Cascade)
+  findings     SecurityFinding[]
+
+  @@index([skillVersionId])
+}
+
+model SecurityFinding {
+  id             String          @id @default(cuid())
+  securityScanId String
+  ruleId         String
+  severity       FindingSeverity
+  title          String
+  description    String
+  filePath       String?
+  lineStart      Int?
+  lineEnd        Int?
+  evidence       String?
+  confidence     String?
+  analysisType   String?
+  createdAt      DateTime        @default(now())
+
+  securityScan SecurityScan   @relation(fields: [securityScanId], references: [id], onDelete: Cascade)
+  review       FindingReview?
+
+  @@index([securityScanId])
+  @@index([severity])
+}
+
+model FindingReview {
+  id                   String           @id @default(cuid())
+  findingId            String           @unique
+  reviewerUserId       String
+  decision             FindingDecision  @default(UNRESOLVED)
+  rationale            String
+  evidenceNotes        String?
+  reviewedAt           DateTime         @default(now())
+  secondReviewerUserId String?
+  secondReviewDecision FindingDecision?
+  secondReviewedAt     DateTime?
+
+  finding        SecurityFinding @relation(fields: [findingId], references: [id], onDelete: Cascade)
+  reviewer       User            @relation("PrimaryReviewer", fields: [reviewerUserId], references: [id])
+  secondReviewer User?           @relation("SecondReviewer", fields: [secondReviewerUserId], references: [id])
+}
+
+model ModerationReview {
+  id             String   @id @default(cuid())
+  skillVersionId String
+  reviewerUserId String
+  decision       String
+  rationale      String
+  reviewedAt     DateTime @default(now())
+
+  skillVersion SkillVersion @relation(fields: [skillVersionId], references: [id], onDelete: Cascade)
+  reviewer     User         @relation(fields: [reviewerUserId], references: [id])
+}
+
+model SkillReport {
+  id             String       @id @default(cuid())
+  skillId        String
+  reporterUserId String?
+  reason         String
+  details        String
+  status         ReportStatus @default(OPEN)
+  createdAt      DateTime     @default(now())
+
+  skill    Skill @relation(fields: [skillId], references: [id], onDelete: Cascade)
+  reporter User? @relation(fields: [reporterUserId], references: [id])
+}
+
+model AuditLog {
+  id          String   @id @default(cuid())
+  actorUserId String?
+  action      String
+  targetType  String
+  targetId    String
+  versionHash String?
+  beforeState String?
+  afterState  String?
+  timestamp   DateTime @default(now())
+
+  actor User? @relation(fields: [actorUserId], references: [id])
+
+  @@index([targetType, targetId])
+  @@index([timestamp])
+}
+
+model BackgroundJob {
+  id             String    @id @default(cuid())
+  jobType        String
+  idempotencyKey String    @unique
+  payloadJson    String
+  status         String    @default("PENDING")
+  attempts       Int       @default(0)
+  maxAttempts    Int       @default(3)
+  lastError      String?
+  lockedUntil    DateTime?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  @@index([status, lockedUntil])
+}
+
+model AnalyticsEvent {
+  id          String   @id @default(cuid())
+  eventType   String
+  skillId     String?
+  query       String?
+  resultCount Int?
+  createdAt   DateTime @default(now())
+
+  @@index([eventType, createdAt])
+}

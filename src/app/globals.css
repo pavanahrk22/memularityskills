@@ -1,0 +1,86 @@
+@import "tailwindcss";
+
+@layer base {
+  html {
+    scroll-behavior: smooth;
+  }
+
+  body {
+    background-color: #f8fafc;
+    color: #0f172a;
+    font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+  }
+}
+
+.prose-skill h1,
+.prose-skill h2,
+.prose-skill h3 {
+  font-weight: 600;
+  color: #0f172a;
+  margin-top: 1.25rem;
+  margin-bottom: 0.5rem;
+}
+
+.prose-skill h2 {
+  font-size: 1.25rem;
+}
+
+.prose-skill h3 {
+  font-size: 1.05rem;
+}
+
+.prose-skill p {
+  margin-top: 0.5rem;
+  margin-bottom: 0.75rem;
+  line-height: 1.65;
+  color: #334155;
+}
+
+.prose-skill ul,
+.prose-skill ol {
+  margin-top: 0.5rem;
+  margin-bottom: 0.75rem;
+  padding-left: 1.5rem;
+  color: #334155;
+}
+
+.prose-skill ul {
+  list-style-type: disc;
+}
+
+.prose-skill ol {
+  list-style-type: decimal;
+}
+
+.prose-skill li {
+  margin-top: 0.25rem;
+  margin-bottom: 0.25rem;
+}
+
+.prose-skill code {
+  background-color: #f1f5f9;
+  color: #0f172a;
+  padding: 0.125rem 0.35rem;
+  border-radius: 0.25rem;
+  font-size: 0.875em;
+}
+
+.prose-skill pre {
+  background-color: #0f172a;
+  color: #f8fafc;
+  padding: 0.875rem 1rem;
+  border-radius: 0.5rem;
+  overflow-x: auto;
+  margin: 0.75rem 0;
+}
+
+.prose-skill pre code {
+  background: transparent;
+  color: inherit;
+  padding: 0;
+}
+
+.prose-skill a {
+  color: #2563eb;
+  text-decoration: underline;
+}
